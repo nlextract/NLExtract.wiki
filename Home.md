@@ -1,4 +1,4 @@
-Our website is at http://nlextract.nl Please see all info there !
+Our website is at www.nlextract.nl Please see all info there !
 
 Hieronder wat eerste resultaten.
 
