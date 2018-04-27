@@ -31,10 +31,48 @@ NLExtract levert de zowel de [software](http://www.nlextract.nl/download) om bro
 Na het downloaden van de laatste database herstel bestanden van NLExtract, wordt de database herstel functie gedraaid.
 Het resultaat is een actuele en volledig gevulde database.
 In het voorbeeld wordt de gebruiker postgres ingezet om in de database te schrijven, het is voor veiligheid van het systeem verstandig om een nieuwe gebruiker aan te maken die alleen relevante tabellen mag lezen.
-```
+```bash
 wget https://data.nlextract.nl/brk/postgis/brk-latest.backup
 pg_restore -O -U postgres -d nlextract brk-latest.backup
 
 wget https://data.nlextract.nl/bag/postgis/bag-laatst.backup
 pg_restore -O -U postgres -d nlextract bag-laatst.backup
 ```
+
+### Het bewerken van brondata
+Vector tiles kunnen dezelfde informatie bevatten als we gewend zijn van een GeoJSON of een ESRI Shape bestand.
+Het is een goed gebruik om alleen de attributen mee te nemen die daadwerkelijk invloed zullen hebben op de vormgeving van het kaartmateriaal.
+Ook kan het interessant zijn om attributen of geometrie te generaliseren, zodat de complexiteit wordt beperkt.
+Door hierbij een goede afweging te maken worden de vector tiles in omvang kleiner en is het sneller in de applicatie te bekijken, zonder dat dit invloed is op de gewenste cartografie.
+Op dit moment zijn de bibliotheken om vector tiles weer te geven beperkt tot 2D objecten en de Web Mercator projectie (EPSG:3857).
+Een geokolom welke al is geprojecteerd zal sneller tot een data selectie en weergave kunnen komen.
+Omdat de geokolom constant wordt gebruik voor het maken van een selectie, kan een verdere versnelling worden gerealiseerd door het indexeren van de geokolom.
+Om bovenstaande te realiseren kan er in de database een _materialized view_ worden gemaakt.
+Deze tabel bestaat uit het resultaat van de query en haar kolomen zijn zelfstandig te indexeren.
+De brontabel kan vanaf dat moment worden aangepast, zonder dat dit invloed heeft op de productieproces van het kaartmateriaal, daarnaast blijft ook de query behouden die tot de tabel heeft geleid.
+Na het verversen van de _materialized view_ lopen beide tabellen weer synchroon.
+
+```sql
+CREATE SCHEMA vt;
+CREATE MATERIALIZED VIEW vt.perceel SELECT ogc_fid AS gid, sectie, perceelnummer, waarde, ST_Transform(begrenzing, 3857) AS geom FROM latest.perceel;
+CREATE INDEX vt.perceel_geom_idx ON vt.perceel USING gist(geom);
+CREATE MATERIALIZED VIEW vt.pand SELECT gid, bouwjaar, ST_Transform(ST_Force2D(geovlak), 3857) AS geom FROM bagactueel.pand;
+CREATE INDEX vt.pand_geom_idx ON vt.pand USING gist(geom);
+CREATE USER vt WITH PASSWORD 'kortwachtwoord';
+GRANT SELECT ON ALL TABLES IN SCHEMA vt TO vt;
+```
+
+Onderstaande is alleen nodig na het bijwerken van de tabellen latest.perceel en bagactueel.pand.
+```sql
+REFRESH MATERIALIZED VIEW vt.perceel;
+REFRESH MATERIALIZED VIEW vt.pand;
+```
+
+
+## Het serveren van vectortiles
+
+### Een normale webserver
+
+### Tegola
+
+### T-rex
